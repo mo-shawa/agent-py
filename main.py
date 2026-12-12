@@ -1,54 +1,36 @@
 import argparse
 import os
-import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
+from google.genai.errors import APIError
 
 from agent.run_with_tools import run_with_tools
-from functions.get_file_content import schema_get_file_content
-from functions.get_files_info import schema_get_files_info
-from functions.run_python_file import schema_run_python_file
-from functions.write_file import schema_write_file
-from prompts import SYSTEM_PROMPT
-
-load_dotenv()
-
-parser = argparse.ArgumentParser()
-parser.add_argument("prompt", help="User prompt string")
-parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
-args = parser.parse_args()
-
-api_key = os.environ.get("GEMINI_API_KEY")
-
-client = genai.Client(api_key=api_key)
 
 
-prompt = args.prompt
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Ask a coding agent about the sample calculator."
+    )
+    parser.add_argument("prompt")
+    parser.add_argument(
+        "--verbose", action="store_true", help="Show tool results and token counts"
+    )
+    args = parser.parse_args()
+    if not args.prompt.strip():
+        parser.error("Provide a non-empty prompt")
+    load_dotenv()
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        parser.error("Set GEMINI_API_KEY to run the agent")
+    root = Path(__file__).resolve().parent / "calculator"
+    try:
+        with genai.Client(api_key=key) as client:
+            print(run_with_tools(client, args.prompt, root, verbose=args.verbose))
+    except (APIError, RuntimeError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
 
-if not prompt:
-    sys.exit(1)
 
-
-if args.verbose:
-    print(f"User prompt: {prompt}")
-
-messages = [types.Content(role="user", parts=[types.Part(text=prompt)])]
-
-available_functions = types.Tool(
-    function_declarations=[
-        schema_get_files_info,
-        schema_get_file_content,
-        schema_run_python_file,
-        schema_write_file,
-    ]
-)
-
-run_with_tools(
-    client=client,
-    available_functions=available_functions,
-    prompt=prompt,
-    system_instruction=SYSTEM_PROMPT,
-    verbose=args.verbose,
-)
+if __name__ == "__main__":
+    main()

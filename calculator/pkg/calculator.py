@@ -1,62 +1,46 @@
-# calculator.py
+from collections.abc import Callable
+
+# Each operator has one precedence and one implementation.
+OPERATORS: dict[str, tuple[int, Callable[[float, float], float]]] = {
+    "+": (1, lambda a, b: a + b),
+    "-": (1, lambda a, b: a - b),
+    "*": (2, lambda a, b: a * b),
+    "/": (2, lambda a, b: a / b),
+}
 
 
 class Calculator:
-    def __init__(self):
-        self.operators = {
-            "+": lambda a, b: a + b,
-            "-": lambda a, b: a - b,
-            "*": lambda a, b: a * b,
-            "/": lambda a, b: a / b,
-        }
-        self.precedence = {
-            "+": 1,
-            "-": 1,
-            "*": 2,
-            "/": 2,
-        }
-
-    def evaluate(self, expression):
-        if not expression or expression.isspace():
+    def evaluate(self, expression: str) -> float | None:
+        tokens = expression.split()
+        if not tokens:
             return None
-        tokens = expression.strip().split()
-        return self._evaluate_infix(tokens)
 
-    def _evaluate_infix(self, tokens):
-        values = []
-        operators = []
+        values: list[float] = []
+        pending: list[str] = []
+
+        def apply_last() -> None:
+            symbol = pending.pop()
+            if len(values) < 2:
+                raise ValueError(f"not enough operands for operator {symbol}")
+            right = values.pop()
+            left = values.pop()
+            _, operation = OPERATORS[symbol]
+            values.append(operation(left, right))
 
         for token in tokens:
-            if token in self.operators:
-                while (
-                    operators
-                    and operators[-1] in self.operators
-                    and self.precedence[operators[-1]] >= self.precedence[token]
-                ):
-                    self._apply_operator(operators, values)
-                operators.append(token)
+            if token in OPERATORS:
+                precedence, _ = OPERATORS[token]
+                while pending and OPERATORS[pending[-1]][0] >= precedence:
+                    apply_last()
+                pending.append(token)
             else:
                 try:
                     values.append(float(token))
-                except ValueError:
-                    raise ValueError(f"invalid token: {token}")
+                except ValueError as error:
+                    raise ValueError(f"invalid token: {token}") from error
 
-        while operators:
-            self._apply_operator(operators, values)
-
+        while pending:
+            apply_last()
         if len(values) != 1:
             raise ValueError("invalid expression")
-
         return values[0]
-
-    def _apply_operator(self, operators, values):
-        if not operators:
-            return
-
-        operator = operators.pop()
-        if len(values) < 2:
-            raise ValueError(f"not enough operands for operator {operator}")
-
-        b = values.pop()
-        a = values.pop()
-        values.append(self.operators[operator](a, b))
